@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e0d0b">
+<link rel="manifest" href="admin.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Noble Cakes – Manage photos</title>
+<style>
+:root{--bg:#0e0d0b;--panel:#171512;--ink:#f3eee3;--muted:#b3aa97;--accent:#d4af37;--line:#33301f;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.6 system-ui,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:1.25rem}
+h1{font-family:Georgia,serif;font-weight:500;color:var(--accent);margin:.2rem 0}
+ol{color:var(--muted);padding-left:1.2rem}
+.bar{display:flex;gap:.7rem;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);padding:.8rem 0;z-index:5;border-bottom:1px solid var(--line)}
+button,.btn{background:var(--accent);color:#0e0d0b;border:0;border-radius:6px;padding:.7rem 1.2rem;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+button.alt{background:none;color:var(--ink);border:1px solid var(--accent)}
+button.dng{background:none;color:#ff8a80;border:1px solid #ff8a80;padding:.4rem .8rem;min-height:36px}
+button:disabled{opacity:.5;cursor:default}
+#msg{color:var(--accent);min-height:1.6rem;margin:.6rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.7rem;display:grid;gap:.5rem}
+.card.new{border-color:var(--accent)}
+.card img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#000}
+.card input,.card select{width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:.5rem;min-height:40px}
+.row{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}.row .sp{flex:1}
+.tag{font-size:.75rem;color:#0e0d0b;background:var(--accent);border-radius:99px;padding:.1rem .6rem}
+.tag.h{background:none;border:1px solid var(--accent);color:var(--accent)}
+.note{color:var(--muted);font-size:.9rem}
+[hidden]{display:none!important}
+.gate{min-height:100vh;display:grid;place-items:center;padding:1.25rem}
+.gate form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:2rem;width:min(100%,24rem);display:grid;gap:.9rem;text-align:center}
+.gate input[type=password]{font:inherit;font-size:1rem;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:.8rem 1rem;min-height:48px;width:100%;text-align:center}
+.gate .keep{font-size:.9rem;color:var(--muted);display:flex;gap:.5rem;justify-content:center;align-items:center}
+.gate p{margin:0;color:var(--muted)}.gate a{color:var(--muted)}
+#gerr{color:#ff8a80;min-height:1.4rem}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><form id="gf"><h1>Noble Cakes</h1><p>Enter the password to manage photos.</p><input id="pw" type="password" autocomplete="current-password" aria-label="Password" required><label class="keep"><input type="checkbox" id="keep"> Keep me signed in on this device</label><button type="submit">Unlock</button><p id="gerr" role="alert"></p><p><a href="./">&larr; Back to the website</a></p></form></div>
+<div class="wrap" id="app" hidden>
+<p style="margin:0"><a href="./" style="color:var(--muted)">&larr; Back to the website</a></p>
+<h1>Manage cake photos</h1>
+<ol>
+  <li>Press <b>Add photos</b> and choose new cake pictures from your phone or computer. Remove old ones with <b>Remove</b>. Change the order with the arrows. The first 6 are shown on the home page.</li>
+  <li>Press <b>Download updated website</b>. You get one file called <b>noble-website-updated.zip</b>.</li>
+  <li>Unzip it, then drag the whole unzipped folder onto your host (for example Netlify&rsquo;s drag-and-drop page). Your new photos then appear on the site.</li>
+</ol>
+<p class="note">Tip: on your phone, choose &ldquo;Add to Home Screen&rdquo; on this page to get a Noble Admin icon that opens straight here.</p>
+<p class="note">Nothing on the live website changes until you upload the new folder. Open this page from your website address (for example yoursite.com/admin.html) so your current photos load.</p>
+<div class="bar">
+  <button id="add">Add photos</button><input id="file" type="file" accept="image/*" multiple hidden>
+  <button id="dl" class="alt" disabled>Download updated website</button>
+  <button id="reset" class="alt">Undo all changes</button>
+  <button id="lock" class="alt">Lock</button>
+</div>
+<div id="msg" role="status" aria-live="polite"></div>
+<div class="grid" id="grid"></div>
+</div>
+<script>
+(function(){
+'use strict';
+var CATS={w:'Wedding',b:'Birthday',c:'Celebration'};
+var orig=[],items=[],dirty=false;
+var $=function(s){return document.querySelector(s);};
+function msg(t){$('#msg').textContent=t;}
+function load(){
+  fetch('gallery.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(d){
+    orig=(d.photos||[]).map(function(p){return {id:p.id,file:p.file,thumb:p.thumb,caption:p.caption,cat:p.cat,isNew:false};});
+    items=orig.map(function(p){return Object.assign({},p);});dirty=false;render();msg('');
+  }).catch(function(){msg('Could not load gallery.json. Please open this page from your website address, not from a file on your computer.');});
+}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
+function render(){
+  var g=$('#grid');g.textContent='';
+  items.forEach(function(p,i){
+    var c=el('div','card'+(p.isNew?' new':''));
+    var im=el('img');im.src=p.isNew?p.thumbUrl:p.thumb;im.alt=p.caption;c.appendChild(im);
+    var tags=el('div','row');if(i<6)tags.appendChild(el('span','tag h','Home page'));if(p.isNew)tags.appendChild(el('span','tag','New'));if(tags.children.length)c.appendChild(tags);
+    var cap=el('input');cap.value=p.caption;cap.setAttribute('aria-label','Caption');cap.addEventListener('input',function(){p.caption=cap.value;mark();});c.appendChild(cap);
+    var sel=el('select');sel.setAttribute('aria-label','Category');Object.keys(CATS).forEach(function(k){var o=el('option',null,CATS[k]);o.value=k;if(k===p.cat)o.selected=true;sel.appendChild(o);});
+    sel.addEventListener('change',function(){p.cat=sel.value;mark();});c.appendChild(sel);
+    var r=el('div','row');
+    var l=el('button','alt','\u2190');l.title='Move earlier';l.disabled=i===0;l.addEventListener('click',function(){move(i,-1);});
+    var n=el('button','alt','\u2192');n.title='Move later';n.disabled=i===items.length-1;n.addEventListener('click',function(){move(i,1);});
+    var d=el('button','dng','Remove');d.addEventListener('click',function(){if(confirm('Remove this photo from the website?')){items.splice(i,1);mark();render();}});
+    r.appendChild(l);r.appendChild(n);r.appendChild(el('span','sp'));r.appendChild(d);c.appendChild(r);g.appendChild(c);
+  });
+  $('#dl').disabled=!dirty;
+}
+function move(i,d){var j=i+d;if(j<0||j>=items.length)return;var t=items[i];items[i]=items[j];items[j]=t;mark();render();}
+function mark(){dirty=true;$('#dl').disabled=false;}
+window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue='';}});
+$('#add').addEventListener('click',function(){$('#file').click();});
+$('#reset').addEventListener('click',function(){if(!dirty||confirm('Undo all changes made since you opened this page?'))load();});
+
+function bitmap(f){return (window.createImageBitmap?createImageBitmap(f,{imageOrientation:'from-image'}):Promise.reject()).catch(function(){
+  return new Promise(function(res,rej){var u=URL.createObjectURL(f),im=new Image();im.onload=function(){res(im);};im.onerror=rej;im.src=u;});});}
+function scaled(bm,max,q){var w=bm.width,h=bm.height,s=Math.min(1,max/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);
+  var x=c.getContext('2d');if('filter' in x)x.filter='contrast(1.06) saturate(1.12) brightness(1.03)';x.drawImage(bm,0,0,c.width,c.height);
+  return new Promise(function(r){c.toBlob(r,'image/jpeg',q);});}
+$('#file').addEventListener('change',function(e){
+  var fs=Array.prototype.slice.call(e.target.files);e.target.value='';if(!fs.length)return;
+  var n=0;msg('Preparing photos…');
+  fs.reduce(function(chain,f,k){return chain.then(function(){return bitmap(f).then(function(bm){return Promise.all([scaled(bm,1000,.85),scaled(bm,520,.8)]);}).then(function(b){
+    var id='n'+Date.now().toString(36)+k;
+    items.push({id:id,file:'photos/'+id+'.jpg',thumb:'photos/thumbs/'+id+'.jpg',caption:'New cake',cat:'b',isNew:true,blob:b[0],thumbBlob:b[1],thumbUrl:URL.createObjectURL(b[1])});n++;
+  }).catch(function(){});});},Promise.resolve()).then(function(){mark();render();msg(n+' photo'+(n===1?'':'s')+' added. Give each a short caption and category, then download the updated files.');});
+});
+
+/* ---- build a zip (no compression, JPEGs are already compressed) ---- */
+var T=(function(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc(b){var c=-1;for(var i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return (c^-1)>>>0;}
+function zip(files){
+  var enc=new TextEncoder(),chunks=[],cd=[],off=0;
+  files.forEach(function(f){
+    var nm=enc.encode(f.name),cr=crc(f.data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);
+    h.setUint32(14,cr,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+    chunks.push(h,nm,f.data);
+    var c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,0x21,true);
+    c.setUint32(16,cr,true);c.setUint32(20,f.data.length,true);c.setUint32(24,f.data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    cd.push(c,nm);off+=30+nm.length+f.data.length;
+  });
+  var cdSize=0;cd.forEach(function(p){cdSize+=p.byteLength;});
+  var e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdSize,true);e.setUint32(16,off,true);
+  return new Blob(chunks.concat(cd,[e]),{type:'application/zip'});
+}
+function bytes(x){return x instanceof Blob?x.arrayBuffer().then(function(a){return new Uint8Array(a);}):fetch(x).then(function(r){if(!r.ok)throw new Error(x);return r.arrayBuffer();}).then(function(a){return new Uint8Array(a);});}
+var SITE=['index.html','style.css','app.js','pwa.js','sw.js','manifest.webmanifest','admin.webmanifest','admin.html','README.txt','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png'];
+function addSite(files,json){
+  var miss=0,blob=JSON.stringify(json).replace(/</g,'\\u003c');
+  return SITE.reduce(function(ch,n){return ch.then(function(){return fetch(n,{cache:'no-cache'}).then(function(r){
+    if(!r.ok)throw 0;
+    if(n==='index.html')return r.text().then(function(t){return new TextEncoder().encode(t.replace(/(<script type="application\/json" id="gdata">)[\s\S]*?(<\/script>)/,function(m,s,e){return s+blob+e;}));});
+    return r.arrayBuffer().then(function(b){return new Uint8Array(b);});
+  }).then(function(d){files.push({name:n,data:d});}).catch(function(){miss++;});});},Promise.resolve()).then(function(){return miss;});
+}
+$('#dl').addEventListener('click',function(){
+  var btn=this;btn.disabled=true;msg('Collecting photos…');var files=[],i=0;
+  var list=items.slice();
+  function next(){
+    if(i>=list.length)return Promise.resolve();var p=list[i++];msg('Collecting photos… '+i+' of '+list.length);
+    return Promise.all([bytes(p.isNew?p.blob:p.file),bytes(p.isNew?p.thumbBlob:p.thumb)]).then(function(b){
+      files.push({name:p.file,data:b[0]});files.push({name:p.thumb,data:b[1]});return next();});
+  }
+  next().then(function(){
+    var json={version:1,photos:list.map(function(p){return {id:p.id,file:p.file,thumb:p.thumb,caption:(p.caption||'Cake').trim()||'Cake',cat:p.cat};})};
+    files.unshift({name:'gallery.json',data:new TextEncoder().encode(JSON.stringify(json,null,2))});
+    msg('Adding the website files…');
+    return addSite(files,json).then(function(miss){
+      var a=document.createElement('a');a.href=URL.createObjectURL(zip(files));a.download='noble-website-updated.zip';document.body.appendChild(a);a.click();a.remove();
+      dirty=false;msg(miss?'Downloaded, but '+miss+' website file(s) could not be added. Upload only gallery.json and the photos folder from the zip.':'Done. Unzip noble-website-updated.zip, then drag the unzipped folder onto your host.');btn.disabled=false;
+    });
+  }).catch(function(){msg('Something went wrong while collecting the photos. Make sure you opened this page from your website address, then try again.');btn.disabled=false;});
+});
+/* ---- password gate (keeps customers out; the live site can only change when files are uploaded) ---- */
+var HASH='acc668a7f2a0788c9f322da121315ed986bf72b8f6d0f9f59c327e13d22113ec',gate=$('#gate'),app=$('#app'),fails=0;
+function sha(s){return crypto.subtle.digest('SHA-256',new TextEncoder().encode('noble-admin:'+s)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');});}
+function isIn(){try{return sessionStorage.getItem('noble-admin')===HASH||localStorage.getItem('noble-admin')===HASH;}catch(e){return false;}}
+function enter(){gate.hidden=true;app.hidden=false;load();}
+$('#gf').addEventListener('submit',function(e){
+  e.preventDefault();var err=$('#gerr');
+  if(!(window.crypto&&crypto.subtle)){err.textContent='Please open this page from your website (https) address.';return;}
+  sha($('#pw').value).then(function(h){
+    if(h===HASH){try{sessionStorage.setItem('noble-admin',HASH);if($('#keep').checked)localStorage.setItem('noble-admin',HASH);}catch(x){}err.textContent='';enter();}
+    else{fails++;err.textContent='That password is not right.';$('#pw').value='';$('#pw').focus();var b=$('#gf button');b.disabled=true;setTimeout(function(){b.disabled=false;},Math.min(fails,5)*700);}
+  });
+});
+$('#lock').addEventListener('click',function(){try{sessionStorage.removeItem('noble-admin');localStorage.removeItem('noble-admin');}catch(e){}dirty=false;location.reload();});
+if(isIn())enter();else $('#pw').focus();
+})();
+</script>
+</body></html>
